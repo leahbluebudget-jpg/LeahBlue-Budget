@@ -70,7 +70,7 @@ function Register() {
       navigate('/onboarding');
     } catch (err) {
       setIsAccessKeyError(err.status === 403);
-      setError(err.message || 'Unable to register. Please verify your activation link or access key.');
+      setError(err.message || 'Unable to register. Please verify your activation link or token.');
     } finally {
       setIsSubmitting(false);
     }
@@ -89,7 +89,7 @@ function Register() {
           <p className="card-subtitle">
             {isTokenVerified
               ? 'Your purchase is verified! Create a secure password to unlock your budget planner.'
-              : 'Enter your Stan Store Access Key to unlock your budget planner.'}
+              : 'Enter your Activation Token from your purchase email to unlock your budget planner.'}
           </p>
         </header>
 
@@ -109,7 +109,13 @@ function Register() {
           <div className="alert-error" style={{ marginBottom: '1rem' }}>
             <div>{error}</div>
             {isAccessKeyError && (
-              <a className="alert-link" href="#" style={{ display: 'inline-block', marginTop: '0.35rem' }}>
+              <a
+                className="alert-link"
+                href={import.meta.env.VITE_STAN_STORE_PRODUCT_URL || 'https://stan.store/LeahBlue'}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ display: 'inline-block', marginTop: '0.35rem' }}
+              >
                 Purchase access on Stan Store
               </a>
             )}
@@ -153,13 +159,13 @@ function Register() {
           {!isTokenVerified && (
             <div className="field-group">
               <label className="field-label" htmlFor="register-access-key">
-                Stan Store Access Key
+                Activation Token
               </label>
               <input
                 id="register-access-key"
                 className="field-input"
                 type="text"
-                placeholder="Enter your Stan Store Access Key or activation token"
+                placeholder="Enter your activation token from your purchase email"
                 value={accessKey}
                 onChange={(e) => setAccessKey(e.target.value)}
                 required

@@ -88,7 +88,7 @@ function Login() {
         </form>
 
         <footer className="card-footer">
-          Need an account? <Link to="/register">Register with your access key</Link>
+          Have an activation link or token? <Link to="/register">Activate your account</Link>
         </footer>
       </div>
     </section>
