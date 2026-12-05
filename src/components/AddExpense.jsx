@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { createExpense } from '../services/api.js';
+import { getLocalTodayDateString } from '../utils/formatters.js';
 
 const EXPENSE_CATEGORIES = [
   'Groceries',
@@ -10,15 +11,11 @@ const EXPENSE_CATEGORIES = [
   'Other',
 ];
 
-function getTodayDateString() {
-  return new Date().toISOString().split('T')[0];
-}
-
 function AddExpense({ onExpenseAdded }) {
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState(EXPENSE_CATEGORIES[0]);
-  const [date, setDate] = useState(getTodayDateString);
+  const [date, setDate] = useState(getLocalTodayDateString);
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -48,7 +45,7 @@ function AddExpense({ onExpenseAdded }) {
       setDescription('');
       setAmount('');
       setCategory(EXPENSE_CATEGORIES[0]);
-      setDate(getTodayDateString());
+      setDate(getLocalTodayDateString());
       setNote('');
       setSuccessMessage('Expense saved.');
 

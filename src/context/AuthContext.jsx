@@ -32,6 +32,7 @@ export function AuthProvider({ children }) {
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     localStorage.removeItem(USER_STORAGE_KEY);
+    localStorage.removeItem('mf360_checklist_dismissed');
     setToken(null);
     setUser(null);
   }, []);

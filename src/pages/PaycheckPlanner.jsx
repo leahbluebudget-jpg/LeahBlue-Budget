@@ -7,7 +7,11 @@ import {
   getPaycheckPlans,
   getPaycheckPlanSuggestion,
 } from '../services/api.js';
-import { formatCurrency, formatUtcDate } from '../utils/formatters.js';
+import {
+  formatCurrency,
+  formatUtcDate,
+  getLocalTodayDateString,
+} from '../utils/formatters.js';
 
 function PaycheckPlanner() {
   const navigate = useNavigate();
@@ -22,7 +26,7 @@ function PaycheckPlanner() {
   // Form State
   const [incomeId, setIncomeId] = useState('');
   const [paycheckAmount, setPaycheckAmount] = useState('');
-  const [payDate, setPayDate] = useState(new Date().toISOString().split('T')[0]);
+  const [payDate, setPayDate] = useState(getLocalTodayDateString);
   const [paySchedule, setPaySchedule] = useState('biweekly');
   const [reservedBills, setReservedBills] = useState([]);
   const [categoryAllocations, setCategoryAllocations] = useState([]);
@@ -59,7 +63,7 @@ function PaycheckPlanner() {
         setPayDate(
           suggestion.payDate
             ? String(suggestion.payDate).slice(0, 10)
-            : new Date().toISOString().split('T')[0],
+            : getLocalTodayDateString(),
         );
         setPaySchedule(suggestion.paySchedule || 'biweekly');
         setReservedBills(
@@ -176,7 +180,7 @@ function PaycheckPlanner() {
 
     const payload = {
       incomeId: incomeId || undefined,
-      payDate: new Date(payDate),
+      payDate,
       paycheckAmount: numericPaycheck,
       reservedBillsTotal,
       categoryAllocations: categoryAllocations.map((c) => ({

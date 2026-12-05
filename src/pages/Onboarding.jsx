@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import HowItWorks from '../components/HowItWorks.jsx';
 import { createExpense, createIncome } from '../services/api.js';
+import { formatOrdinalDay, getLocalTodayDateString } from '../utils/formatters.js';
 
 const PAY_SCHEDULE_OPTIONS = [
   { value: 'weekly', label: 'Weekly', desc: 'Every week (52 paychecks/year)' },
@@ -15,16 +16,14 @@ const PAY_SCHEDULE_OPTIONS = [
   },
 ];
 
-function getTodayDateString() {
-  return new Date().toISOString().split('T')[0];
-}
-
 function Onboarding() {
   const navigate = useNavigate();
 
   const [step, setStep] = useState(1);
   const [paySchedule, setPaySchedule] = useState('biweekly');
   const [nextPayDate, setNextPayDate] = useState('');
+  const [firstPayDay, setFirstPayDay] = useState('1');
+  const [secondPayDay, setSecondPayDay] = useState('15');
   const [sourceName, setSourceName] = useState('Primary Paycheck');
   const [amount, setAmount] = useState('');
 
@@ -32,7 +31,7 @@ function Onboarding() {
   const [expenseDesc, setExpenseDesc] = useState('');
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseCategory, setExpenseCategory] = useState('Bills');
-  const [expenseDate, setExpenseDate] = useState(getTodayDateString);
+  const [expenseDate, setExpenseDate] = useState(getLocalTodayDateString);
   const [expenseNote, setExpenseNote] = useState('');
   const [addedExpensesCount, setAddedExpensesCount] = useState(0);
 
@@ -44,8 +43,20 @@ function Onboarding() {
     event.preventDefault();
     setError('');
 
-    if (!paySchedule || !nextPayDate) {
-      setError('Please select a pay frequency and your next paycheck date.');
+    if (!paySchedule) {
+      setError('Please select a pay frequency.');
+      return;
+    }
+
+    if (paySchedule === 'twice-monthly') {
+      const d1 = Number(firstPayDay);
+      const d2 = Number(secondPayDay);
+      if (!Number.isInteger(d1) || d1 < 1 || d1 > 31 || !Number.isInteger(d2) || d2 < 1 || d2 > 31) {
+        setError('Both pay days must be whole numbers between 1 and 31.');
+        return;
+      }
+    } else if (paySchedule !== 'irregular' && !nextPayDate) {
+      setError('Please select your next paycheck date.');
       return;
     }
 
@@ -62,14 +73,24 @@ function Onboarding() {
       return;
     }
 
+    const payload = {
+      sourceName: sourceName.trim() || 'Primary Paycheck',
+      amount: Math.round(numericAmount * 100) / 100,
+      paySchedule,
+    };
+
+    if (paySchedule === 'twice-monthly') {
+      payload.firstPayDay = Number(firstPayDay);
+      payload.secondPayDay = Number(secondPayDay);
+    } else if (paySchedule === 'irregular') {
+      payload.nextPayDate = nextPayDate || getLocalTodayDateString();
+    } else {
+      payload.nextPayDate = nextPayDate;
+    }
+
     setIsSubmitting(true);
     try {
-      await createIncome({
-        sourceName: sourceName.trim() || 'Primary Paycheck',
-        amount: numericAmount,
-        paySchedule,
-        nextPayDate,
-      });
+      await createIncome(payload);
       setStep(3);
     } catch (err) {
       setError(err.message || 'Could not save your income details.');
@@ -95,7 +116,7 @@ function Onboarding() {
         description: expenseDesc.trim(),
         amount: numericExpense,
         category: expenseCategory.trim() || 'General',
-        date: expenseDate || getTodayDateString(),
+        date: expenseDate || getLocalTodayDateString(),
         ...(expenseNote.trim() ? { note: expenseNote.trim() } : {}),
       });
       setAddedExpensesCount((count) => count + 1);
@@ -169,19 +190,72 @@ function Onboarding() {
               </p>
             </div>
 
-            <div className="field-group">
-              <label className="field-label" htmlFor="onboarding-next-pay-date">
-                Date of your next paycheck
-              </label>
-              <input
-                id="onboarding-next-pay-date"
-                className="field-input"
-                type="date"
-                value={nextPayDate}
-                onChange={(e) => setNextPayDate(e.target.value)}
-                required
-              />
-            </div>
+            {paySchedule === 'twice-monthly' ? (
+              <div className="schedule-grid">
+                <div className="field-group">
+                  <label className="field-label" htmlFor="onboarding-first-pay-day">
+                    First Pay Day (1–31)
+                  </label>
+                  <input
+                    id="onboarding-first-pay-day"
+                    className="field-input"
+                    type="number"
+                    min="1"
+                    max="31"
+                    step="1"
+                    placeholder="1"
+                    value={firstPayDay}
+                    onChange={(e) => setFirstPayDay(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="field-group">
+                  <label className="field-label" htmlFor="onboarding-second-pay-day">
+                    Second Pay Day (1–31)
+                  </label>
+                  <input
+                    id="onboarding-second-pay-day"
+                    className="field-input"
+                    type="number"
+                    min="1"
+                    max="31"
+                    step="1"
+                    placeholder="15"
+                    value={secondPayDay}
+                    onChange={(e) => setSecondPayDay(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+            ) : paySchedule === 'irregular' ? (
+              <div className="field-group">
+                <label className="field-label" htmlFor="onboarding-next-pay-date">
+                  Date Received (Optional)
+                </label>
+                <input
+                  id="onboarding-next-pay-date"
+                  className="field-input"
+                  type="date"
+                  value={nextPayDate}
+                  onChange={(e) => setNextPayDate(e.target.value)}
+                />
+              </div>
+            ) : (
+              <div className="field-group">
+                <label className="field-label" htmlFor="onboarding-next-pay-date">
+                  Date of your next paycheck
+                </label>
+                <input
+                  id="onboarding-next-pay-date"
+                  className="field-input"
+                  type="date"
+                  value={nextPayDate}
+                  onChange={(e) => setNextPayDate(e.target.value)}
+                  required
+                />
+              </div>
+            )}
 
             <button className="btn-primary" type="submit">
               Continue to Take-Home Pay
@@ -256,7 +330,10 @@ function Onboarding() {
                 <strong>Take-Home Pay:</strong> ${Number(amount).toFixed(2)} ({selectedScheduleLabel})
               </div>
               <div>
-                <strong>Next Paycheck:</strong> {nextPayDate}
+                <strong>{paySchedule === 'twice-monthly' ? 'Pay Days:' : 'Next Paycheck:'}</strong>{' '}
+                {paySchedule === 'twice-monthly'
+                  ? `${formatOrdinalDay(firstPayDay)} & ${formatOrdinalDay(secondPayDay)}`
+                  : nextPayDate || 'Flexible / Irregular'}
               </div>
               {addedExpensesCount > 0 && (
                 <div>

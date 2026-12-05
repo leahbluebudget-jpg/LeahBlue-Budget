@@ -11,7 +11,12 @@ import {
   saveCategoryBudgets,
   updateIncome,
 } from '../services/api.js';
-import { formatCurrency, formatOrdinalDay, formatUtcDate } from '../utils/formatters.js';
+import {
+  formatCurrency,
+  formatOrdinalDay,
+  formatUtcDate,
+  getLocalTodayDateString,
+} from '../utils/formatters.js';
 
 const CADENCE_OPTIONS = [
   {
@@ -46,10 +51,6 @@ const CADENCE_OPTIONS = [
   },
 ];
 
-function getTodayDateString() {
-  return new Date().toISOString().split('T')[0];
-}
-
 function roundCents(value) {
   return Math.round(Number(value || 0) * 100);
 }
@@ -64,7 +65,7 @@ const INITIAL_INCOME_FORM = {
   sourceName: '',
   amount: '',
   paySchedule: 'biweekly',
-  nextPayDate: getTodayDateString(),
+  nextPayDate: getLocalTodayDateString(),
   firstPayDay: '1',
   secondPayDay: '15',
 };
@@ -85,6 +86,7 @@ function Budget() {
 
   const [loading, setLoading] = useState(true);
   const [isSavingIncome, setIsSavingIncome] = useState(false);
+  const [isSavingBudgets, setIsSavingBudgets] = useState(false);
   const [busyIncomeId, setBusyIncomeId] = useState('');
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -152,7 +154,7 @@ function Budget() {
             paySchedule: firstIncome.paySchedule || 'biweekly',
             nextPayDate: firstIncome.nextPayDate
               ? String(firstIncome.nextPayDate).slice(0, 10)
-              : getTodayDateString(),
+              : getLocalTodayDateString(),
             firstPayDay: String(firstIncome.firstPayDay ?? '1'),
             secondPayDay: String(firstIncome.secondPayDay ?? '15'),
           });
@@ -181,7 +183,7 @@ function Budget() {
   const resetIncomeForm = () => {
     setIncomeForm({
       ...INITIAL_INCOME_FORM,
-      nextPayDate: getTodayDateString(),
+      nextPayDate: getLocalTodayDateString(),
     });
     setEditingIncomeId('');
   };
@@ -217,7 +219,7 @@ function Budget() {
       payload.firstPayDay = d1;
       payload.secondPayDay = d2;
     } else if (incomeForm.paySchedule === 'irregular') {
-      payload.nextPayDate = incomeForm.nextPayDate || getTodayDateString();
+      payload.nextPayDate = incomeForm.nextPayDate || getLocalTodayDateString();
     } else {
       if (!incomeForm.nextPayDate) {
         setError('Please select your next pay date.');
@@ -254,7 +256,7 @@ function Budget() {
       paySchedule: income.paySchedule || 'biweekly',
       nextPayDate: income.nextPayDate
         ? String(income.nextPayDate).slice(0, 10)
-        : getTodayDateString(),
+        : getLocalTodayDateString(),
       firstPayDay: String(income.firstPayDay ?? '1'),
       secondPayDay: String(income.secondPayDay ?? '15'),
     });
@@ -295,13 +297,16 @@ function Budget() {
 
   const handleSaveCategoryBudgets = async (event) => {
     event.preventDefault();
+    if (isSavingBudgets) return;
     setError('');
+    setSuccessMessage('');
     const list = Array.isArray(categoryBudgets) ? categoryBudgets : [];
     const sanitized = list.map((item) => ({
       category: item.category,
       targetAmount: Math.round(Math.max(0, Number(item.targetAmount || 0)) * 100) / 100,
     }));
     setCategoryBudgets(sanitized);
+    setIsSavingBudgets(true);
     try {
       const saved = await saveCategoryBudgets(userKey, sanitized);
       if (Array.isArray(saved) && saved.length > 0) {
@@ -310,11 +315,14 @@ function Budget() {
       setSuccessMessage('Category budgets saved.');
     } catch {
       setSuccessMessage('Category budgets saved locally.');
+    } finally {
+      setIsSavingBudgets(false);
     }
   };
 
   const handleAddCategory = async (event) => {
     event.preventDefault();
+    if (isSavingBudgets) return;
     setError('');
     setSuccessMessage('');
 
@@ -338,6 +346,7 @@ function Budget() {
     setCategoryBudgets(updated);
     setNewCategoryName('');
     setNewCategoryTarget('');
+    setIsSavingBudgets(true);
     try {
       const saved = await saveCategoryBudgets(userKey, updated);
       if (Array.isArray(saved) && saved.length > 0) {
@@ -346,13 +355,17 @@ function Budget() {
       setSuccessMessage(`Added "${trimmedName}" to category budgets.`);
     } catch {
       setSuccessMessage(`Added "${trimmedName}" to category budgets (saved locally).`);
+    } finally {
+      setIsSavingBudgets(false);
     }
   };
 
   const handleRemoveCategory = async (categoryName) => {
+    if (isSavingBudgets) return;
     const list = Array.isArray(categoryBudgets) ? categoryBudgets : [];
     const updated = list.filter((item) => item.category !== categoryName);
     setCategoryBudgets(updated);
+    setIsSavingBudgets(true);
     try {
       const saved = await saveCategoryBudgets(userKey, updated);
       if (Array.isArray(saved)) {
@@ -361,6 +374,8 @@ function Budget() {
       setSuccessMessage(`Removed "${categoryName}" from category budgets.`);
     } catch {
       setSuccessMessage(`Removed "${categoryName}" from category budgets.`);
+    } finally {
+      setIsSavingBudgets(false);
     }
   };
 
@@ -723,6 +738,7 @@ function Budget() {
                         type="button"
                         className="btn-delete"
                         onClick={() => handleRemoveCategory(item.category)}
+                        disabled={isSavingBudgets}
                         aria-label={`Remove ${item.category}`}
                       >
                         Remove
@@ -733,8 +749,8 @@ function Budget() {
               </div>
             )}
 
-            <button className="btn-primary" type="submit">
-              Save Category Budgets
+            <button className="btn-primary" type="submit" disabled={isSavingBudgets}>
+              {isSavingBudgets ? 'Saving Budgets...' : 'Save Category Budgets'}
             </button>
           </form>
 
@@ -781,8 +797,8 @@ function Budget() {
                 />
               </div>
             </div>
-            <button type="submit" className="btn-secondary">
-              Add Category
+            <button type="submit" className="btn-secondary" disabled={isSavingBudgets}>
+              {isSavingBudgets ? 'Adding...' : 'Add Category'}
             </button>
           </form>
         </section>

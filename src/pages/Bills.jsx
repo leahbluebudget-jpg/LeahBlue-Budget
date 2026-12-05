@@ -219,7 +219,10 @@ function Bills() {
     .filter((bill) => !bill.isPaid && !bill.isPaidForCurrentCycle)
     .reduce((sum, bill) => sum + Number(bill.amount || 0), 0);
 
-  const currentMonthShort = new Date().toLocaleDateString('en-US', { month: 'short' });
+  const currentMonthShort = new Date().toLocaleDateString('en-US', {
+    month: 'short',
+    timeZone: 'UTC',
+  });
 
   return (
     <section className="dashboard-shell">

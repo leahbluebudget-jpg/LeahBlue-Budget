@@ -63,9 +63,14 @@ function Dashboard() {
     hasBills: false,
     hasPlan: false,
   });
+  const checklistStorageKey = `mf360_checklist_dismissed_${user?.id || user?.email || 'default'}`;
   const [isChecklistDismissed, setIsChecklistDismissed] = useState(
-    () => localStorage.getItem('mf360_checklist_dismissed') === 'true',
+    () => localStorage.getItem(checklistStorageKey) === 'true',
   );
+
+  useEffect(() => {
+    setIsChecklistDismissed(localStorage.getItem(checklistStorageKey) === 'true');
+  }, [checklistStorageKey]);
 
   const fetchDashboardData = useCallback(
     async (isCancelled) => {
@@ -181,7 +186,7 @@ function Dashboard() {
 
   const handleDismissChecklist = () => {
     setIsChecklistDismissed(true);
-    localStorage.setItem('mf360_checklist_dismissed', 'true');
+    localStorage.setItem(checklistStorageKey, 'true');
   };
 
   return (
