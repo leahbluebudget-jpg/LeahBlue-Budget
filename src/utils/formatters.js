@@ -37,6 +37,18 @@ export function formatUtcDate(dateValue) {
   });
 }
 
+export function formatUtcMonthDay(dateValue) {
+  if (!dateValue) return '';
+  const parsed = new Date(dateValue);
+  if (Number.isNaN(parsed.getTime())) return '';
+
+  return parsed.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
 export function formatPaydayWithWeekday(dateValue) {
   if (!dateValue) return 'No scheduled date';
   const parsed = new Date(dateValue);

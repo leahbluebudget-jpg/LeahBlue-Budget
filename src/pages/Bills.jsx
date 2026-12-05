@@ -8,7 +8,12 @@ import {
   markBillPaid,
   updateBill,
 } from '../services/api.js';
-import { formatCurrency, formatOrdinalDay } from '../utils/formatters.js';
+import {
+  formatCurrency,
+  formatOrdinalDay,
+  formatUtcDate,
+  formatUtcMonthDay,
+} from '../utils/formatters.js';
 
 const FREQUENCY_OPTIONS = [
   { value: 'monthly', label: 'Monthly' },
@@ -172,12 +177,10 @@ function Bills() {
     try {
       const response = await markBillPaid(bill._id, targetIsPaid);
       if (response && response.rolledForward && response.nextDueDate) {
-        const nextDateFormatted = new Date(response.nextDueDate).toLocaleDateString(undefined, {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        });
-        setSuccessMessage(`✓ ${bill.name} paid, recorded in Expenses, and rolled forward to ${nextDateFormatted}.`);
+        const nextDateFormatted = formatUtcDate(response.nextDueDate);
+        setSuccessMessage(
+          `✓ ${bill.name} paid, recorded in Expenses, and rolled forward to ${nextDateFormatted}.`,
+        );
       } else if (response && response.message) {
         setSuccessMessage(`✓ ${response.message}`);
       } else {
@@ -213,8 +216,10 @@ function Bills() {
   };
 
   const unpaidTotal = sortedBills
-    .filter((bill) => !bill.isPaid)
+    .filter((bill) => !bill.isPaid && !bill.isPaidForCurrentCycle)
     .reduce((sum, bill) => sum + Number(bill.amount || 0), 0);
+
+  const currentMonthShort = new Date().toLocaleDateString('en-US', { month: 'short' });
 
   return (
     <section className="dashboard-shell">
@@ -381,15 +386,18 @@ function Bills() {
                   FREQUENCY_OPTIONS.find((opt) => opt.value === bill.frequency)?.label ||
                   bill.frequency;
 
+                const isPaidForCycle = Boolean(bill.isPaid || bill.isPaidForCurrentCycle);
+                const nextDueIso = bill.nextDueDate || bill.effectiveDueDate;
+
                 return (
                   <li
                     key={bill._id}
-                    className={`transaction-item bill-item ${bill.isPaid ? 'is-paid' : ''} ${bill.isOverdue && !bill.isPaid ? 'is-overdue' : ''}`}
+                    className={`transaction-item bill-item ${isPaidForCycle ? 'is-paid' : ''} ${bill.isOverdue && !isPaidForCycle ? 'is-overdue' : ''}`}
                   >
                     <div className="transaction-main">
                       <div className="transaction-title">
                         {bill.name}
-                        {bill.isOverdue && !bill.isPaid && (
+                        {bill.isOverdue && !isPaidForCycle && (
                           <span className="badge-overdue" style={{ marginLeft: '0.5rem' }}>
                             Overdue
                           </span>
@@ -397,12 +405,18 @@ function Bills() {
                       </div>
                       <div className="transaction-meta">
                         <span className="category-tag">{bill.category}</span>
-                        <span className={bill.isOverdue && !bill.isPaid ? 'text-overdue' : ''}>
+                        <span className={bill.isOverdue && !isPaidForCycle ? 'text-overdue' : ''}>
                           Due {formatOrdinalDay(bill.dueDate)}
+                          {!bill.isPaid && nextDueIso ? ` (${formatUtcDate(nextDueIso)})` : ''}
                         </span>
                         <span>· {frequencyLabel}</span>
                         {bill.isPaid ? (
                           <span className="badge-success">Paid</span>
+                        ) : bill.isPaidForCurrentCycle ? (
+                          <span className="badge-success">
+                            Paid for {currentMonthShort}
+                            {nextDueIso ? ` · Next: ${formatUtcMonthDay(nextDueIso)}` : ''}
+                          </span>
                         ) : bill.isOverdue ? (
                           <span className="badge-overdue">Overdue</span>
                         ) : (
