@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   TOKEN_STORAGE_KEY,
   USER_STORAGE_KEY,
@@ -21,6 +21,40 @@ function readStoredUser() {
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY));
   const [user, setUser] = useState(() => readStoredUser());
+
+  useEffect(() => {
+    const handleStorageChange = (event) => {
+      if (event.key === null) {
+        setToken(null);
+        setUser(null);
+        return;
+      }
+
+      if (event.key === TOKEN_STORAGE_KEY) {
+        if (!event.newValue) {
+          setToken(null);
+          setUser(null);
+        } else {
+          setToken(event.newValue);
+          setUser(readStoredUser());
+        }
+        return;
+      }
+
+      if (event.key === USER_STORAGE_KEY) {
+        if (!localStorage.getItem(TOKEN_STORAGE_KEY)) {
+          setUser(null);
+        } else {
+          setUser(readStoredUser());
+        }
+      }
+    };
+
+    window.addEventListener('storage', handleStorageChange);
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+    };
+  }, []);
 
   const persistSession = useCallback((nextToken, nextUser) => {
     localStorage.setItem(TOKEN_STORAGE_KEY, nextToken);

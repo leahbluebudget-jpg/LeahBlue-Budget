@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
   createPaycheckPlan,
@@ -15,9 +15,11 @@ import {
 
 function PaycheckPlanner() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { logout } = useAuth();
 
   const [loading, setLoading] = useState(true);
+  const [isRefreshingBills, setIsRefreshingBills] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [deletingPlanId, setDeletingPlanId] = useState('');
   const [error, setError] = useState('');
@@ -27,6 +29,8 @@ function PaycheckPlanner() {
   const [incomeId, setIncomeId] = useState('');
   const [paycheckAmount, setPaycheckAmount] = useState('');
   const [payDate, setPayDate] = useState(getLocalTodayDateString);
+  const [coverageEnd, setCoverageEnd] = useState('');
+  const [followingPayDate, setFollowingPayDate] = useState('');
   const [paySchedule, setPaySchedule] = useState('biweekly');
   const [reservedBills, setReservedBills] = useState([]);
   const [categoryAllocations, setCategoryAllocations] = useState([]);
@@ -36,6 +40,9 @@ function PaycheckPlanner() {
   // History State
   const [savedPlans, setSavedPlans] = useState([]);
   const [newCategoryName, setNewCategoryName] = useState('');
+
+  const initialPayDateRef = useRef('');
+  const hasLoadedInitialRef = useRef(false);
 
   const handleAuthOrError = useCallback(
     (err, fallbackMessage) => {
@@ -49,51 +56,104 @@ function PaycheckPlanner() {
     [logout, navigate],
   );
 
-  const loadData = useCallback(async () => {
-    setError('');
-    try {
-      const [suggestion, plans] = await Promise.all([
-        getPaycheckPlanSuggestion(),
-        getPaycheckPlans(),
-      ]);
+  const loadData = useCallback(
+    async (isCancelled) => {
+      const checkCancelled = typeof isCancelled === 'function' ? isCancelled : () => false;
+      setError('');
+      try {
+        const [suggestion, plans] = await Promise.all([
+          getPaycheckPlanSuggestion(),
+          getPaycheckPlans(),
+        ]);
 
-      if (suggestion) {
-        setIncomeId(suggestion.income?._id || '');
-        setPaycheckAmount(String(suggestion.paycheckAmount ?? 0));
-        setPayDate(
-          suggestion.payDate
+        if (checkCancelled()) return;
+
+        if (suggestion) {
+          const resolvedPayDate = suggestion.payDate
             ? String(suggestion.payDate).slice(0, 10)
-            : getLocalTodayDateString(),
-        );
-        setPaySchedule(suggestion.paySchedule || 'biweekly');
+            : getLocalTodayDateString();
+          initialPayDateRef.current = resolvedPayDate;
+          setIncomeId(suggestion.income?._id || '');
+          setPaycheckAmount(String(suggestion.paycheckAmount ?? 0));
+          setPayDate(resolvedPayDate);
+          setCoverageEnd(suggestion.coverageEnd || '');
+          setFollowingPayDate(suggestion.followingPayDate || '');
+          setPaySchedule(suggestion.paySchedule || 'biweekly');
+          setReservedBills(
+            Array.isArray(suggestion.reservedBills)
+              ? suggestion.reservedBills.map((b) => ({ ...b, selected: true }))
+              : [],
+          );
+          setCategoryAllocations(
+            Array.isArray(suggestion.categoryAllocations)
+              ? suggestion.categoryAllocations.map((c) => ({
+                  name: c.name,
+                  amount: String(c.amount ?? 0),
+                }))
+              : [],
+          );
+          setSavingsAllocation(String(suggestion.savingsAllocation ?? 0));
+          setPersonalSpending(String(suggestion.personalSpending ?? 0));
+          hasLoadedInitialRef.current = true;
+        }
+
+        setSavedPlans(Array.isArray(plans) ? plans : []);
+      } catch (err) {
+        if (checkCancelled()) return;
+        handleAuthOrError(err, 'Unable to load paycheck planning data.');
+      } finally {
+        if (!checkCancelled()) {
+          setLoading(false);
+        }
+      }
+    },
+    [handleAuthOrError],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    hasLoadedInitialRef.current = false;
+    loadData(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [loadData, location.key, location.pathname]);
+
+  // Re-query bill coverage window when user changes Paycheck Date (preserving manual paycheckAmount edits)
+  useEffect(() => {
+    if (!hasLoadedInitialRef.current) return;
+    if (!payDate || payDate === initialPayDateRef.current) return;
+
+    let cancelled = false;
+    setIsRefreshingBills(true);
+    setError('');
+
+    getPaycheckPlanSuggestion(payDate)
+      .then((suggestion) => {
+        if (cancelled || !suggestion) return;
+        initialPayDateRef.current = payDate;
+        setCoverageEnd(suggestion.coverageEnd || '');
+        setFollowingPayDate(suggestion.followingPayDate || '');
         setReservedBills(
           Array.isArray(suggestion.reservedBills)
             ? suggestion.reservedBills.map((b) => ({ ...b, selected: true }))
             : [],
         );
-        setCategoryAllocations(
-          Array.isArray(suggestion.categoryAllocations)
-            ? suggestion.categoryAllocations.map((c) => ({
-                name: c.name,
-                amount: String(c.amount ?? 0),
-              }))
-            : [],
-        );
-        setSavingsAllocation(String(suggestion.savingsAllocation ?? 0));
-        setPersonalSpending(String(suggestion.personalSpending ?? 0));
-      }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        handleAuthOrError(err, 'Unable to refresh bills for the selected paycheck date.');
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsRefreshingBills(false);
+        }
+      });
 
-      setSavedPlans(Array.isArray(plans) ? plans : []);
-    } catch (err) {
-      handleAuthOrError(err, 'Unable to load paycheck planning data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [handleAuthOrError]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+    return () => {
+      cancelled = true;
+    };
+  }, [payDate, handleAuthOrError]);
 
   // Calculations
   const numericPaycheck = Number(paycheckAmount) || 0;
@@ -328,27 +388,33 @@ function PaycheckPlanner() {
           {/* STEP 2: Reserve Upcoming Bills */}
           <section className="panel-card">
             <header className="panel-header">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
+              <div className="planner-step-header">
+                <div className="planner-step-header-copy">
                   <span className="step-pill is-active" style={{ width: 'fit-content', marginBottom: '0.5rem' }}>
                     Step 2 of 4
                   </span>
                   <h2 className="panel-title">Reserve Upcoming Bills ({reservedBills.length})</h2>
                   <p className="panel-subtitle">
-                    Bills due before your next payday are pre-selected to protect essential payments.
+                    {coverageEnd
+                      ? `Covering bills due through ${formatUtcDate(coverageEnd)}${followingPayDate ? ` (before your ${formatUtcDate(followingPayDate)} paycheck)` : ''}.`
+                      : 'Bills due during this paycheck period are pre-selected to protect essential payments.'}
                   </p>
                 </div>
-                <strong className="metric-value" style={{ fontSize: '1.25rem' }}>
+                <strong className="metric-value planner-step-total">
                   {formatCurrency(reservedBillsTotal)}
                 </strong>
               </div>
             </header>
 
-            {loading ? (
+            {loading || isRefreshingBills ? (
               <div className="empty-state">Finding upcoming bills...</div>
             ) : reservedBills.length === 0 ? (
               <div className="empty-state">
-                <p>No unpaid bills due before your next payday! $0 needed for bills from this check.</p>
+                <p>
+                  {coverageEnd
+                    ? `No unpaid bills due through ${formatUtcDate(coverageEnd)}! $0 needed for bills from this check.`
+                    : 'No unpaid bills due for this pay period! $0 needed for bills from this check.'}
+                </p>
               </div>
             ) : (
               <ul className="transaction-list">
@@ -359,15 +425,15 @@ function PaycheckPlanner() {
                     style={{ cursor: 'pointer' }}
                     onClick={() => handleToggleBill(bill._id)}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <div className="planner-bill-main">
                       <input
                         type="checkbox"
                         checked={bill.selected}
                         onChange={() => {}}
                         aria-label={`Reserve ${bill.name}`}
-                        style={{ width: '1.1rem', height: '1.1rem', cursor: 'pointer' }}
+                        style={{ width: '1.1rem', height: '1.1rem', cursor: 'pointer', flexShrink: 0 }}
                       />
-                      <div>
+                      <div className="transaction-main">
                         <div className="transaction-title">
                           {bill.name}
                           {bill.isOverdue && (
@@ -378,7 +444,9 @@ function PaycheckPlanner() {
                         </div>
                         <div className="transaction-meta">
                           <span className="category-tag">{bill.category}</span>
-                          <span>Due day {bill.dueDate}</span>
+                          <span>
+                            Due {bill.nextDueDate ? formatUtcDate(bill.nextDueDate) : `day ${bill.dueDate}`}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -392,8 +460,8 @@ function PaycheckPlanner() {
           {/* STEP 3: Everyday Categories */}
           <section className="panel-card">
             <header className="panel-header">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
+              <div className="planner-step-header">
+                <div className="planner-step-header-copy">
                   <span className="step-pill is-active" style={{ width: 'fit-content', marginBottom: '0.5rem' }}>
                     Step 3 of 4
                   </span>
@@ -402,7 +470,7 @@ function PaycheckPlanner() {
                     Allocated per paycheck based on your planned monthly category budgets.
                   </p>
                 </div>
-                <strong className="metric-value" style={{ fontSize: '1.25rem' }}>
+                <strong className="metric-value planner-step-total">
                   {formatCurrency(categoriesTotal)}
                 </strong>
               </div>
@@ -418,7 +486,7 @@ function PaycheckPlanner() {
                     </span>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <div className="planner-category-controls">
                     <button
                       type="button"
                       className="btn-quick-adjust"
@@ -459,7 +527,7 @@ function PaycheckPlanner() {
               ))}
             </div>
 
-            <div style={{ marginTop: '1rem', display: 'flex', gap: '0.5rem' }}>
+            <div className="planner-add-category-row">
               <input
                 className="field-input"
                 type="text"

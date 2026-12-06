@@ -4,6 +4,13 @@ import logoImg from '../assets/Money Flow 360 Logo.png';
 import { useAuth } from '../context/AuthContext.jsx';
 import { verifyActivationToken } from '../services/api.js';
 
+const MIN_PASSWORD_LENGTH = 15;
+const MAX_PASSWORD_BYTES = 72;
+
+function getUtf8ByteLength(value) {
+  return new TextEncoder().encode(value).length;
+}
+
 function Register() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -59,10 +66,30 @@ function Register() {
     };
   }, [tokenParam, emailParam]);
 
+  const passwordLength = password.length;
+  const passwordBytes = getUtf8ByteLength(password);
+  const isPasswordTooLong = passwordBytes > MAX_PASSWORD_BYTES;
+  const meetsMinLength = passwordLength >= MIN_PASSWORD_LENGTH && !isPasswordTooLong;
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
     setIsAccessKeyError(false);
+
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(
+        `Password must be at least ${MIN_PASSWORD_LENGTH} characters long. Try a memorable 3–4 word passphrase.`,
+      );
+      return;
+    }
+
+    if (getUtf8ByteLength(password) > MAX_PASSWORD_BYTES) {
+      setError(
+        `Password is too long (maximum ${MAX_PASSWORD_BYTES} bytes). Please shorten your passphrase slightly.`,
+      );
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -142,18 +169,47 @@ function Register() {
 
           <div className="field-group">
             <label className="field-label" htmlFor="register-password">
-              Password
+              Password / Passphrase
             </label>
             <input
               id="register-password"
               className="field-input"
               type="password"
-              placeholder="Create a password (min 6 characters)"
-              minLength={6}
+              placeholder="At least 15 characters (e.g., 3–4 word passphrase)"
+              minLength={MIN_PASSWORD_LENGTH}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+            <div
+              className="field-help"
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '0.35rem',
+                marginTop: '0.35rem',
+              }}
+            >
+              <span>Tip: Use a memorable 3–4 word passphrase (spaces allowed).</span>
+              <span
+                style={{
+                  fontWeight: 600,
+                  color: isPasswordTooLong
+                    ? 'var(--danger, #b42318)'
+                    : meetsMinLength
+                      ? 'var(--success, #2f6f4e)'
+                      : 'var(--text-muted)',
+                }}
+              >
+                {isPasswordTooLong
+                  ? `Too long: ${passwordBytes}/${MAX_PASSWORD_BYTES} bytes`
+                  : meetsMinLength
+                    ? `✓ ${passwordLength} chars (${passwordBytes}/${MAX_PASSWORD_BYTES} bytes)`
+                    : `${passwordLength} / ${MIN_PASSWORD_LENGTH} characters`}
+              </span>
+            </div>
           </div>
 
           {!isTokenVerified && (

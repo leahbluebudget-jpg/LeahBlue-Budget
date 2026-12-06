@@ -80,6 +80,10 @@ export function forgotPassword(email) {
   });
 }
 
+export function verifyResetToken(token) {
+  return apiRequest(`/auth/verify-reset-token/${encodeURIComponent(token)}`);
+}
+
 export function resetPassword(token, password) {
   return apiRequest(`/auth/reset-password/${encodeURIComponent(token)}`, {
     method: 'POST',
@@ -281,8 +285,9 @@ export function deleteCategoryBudget(id) {
   });
 }
 
-export function getPaycheckPlanSuggestion() {
-  return apiRequest('/paycheck-plans/suggest');
+export function getPaycheckPlanSuggestion(payDate) {
+  const query = payDate ? `?payDate=${encodeURIComponent(payDate)}` : '';
+  return apiRequest(`/paycheck-plans/suggest${query}`);
 }
 
 export function getPaycheckPlans() {
