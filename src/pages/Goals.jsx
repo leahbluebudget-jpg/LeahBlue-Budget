@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import ConfirmModal from '../components/ConfirmModal.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { createGoal, deleteGoal, getGoals, updateGoal } from '../services/api.js';
 import { formatCurrency, formatUtcDate } from '../utils/formatters.js';
@@ -20,6 +21,7 @@ function Goals() {
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [busyGoalId, setBusyGoalId] = useState('');
+  const [goalToDelete, setGoalToDelete] = useState(null);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
@@ -125,7 +127,9 @@ function Goals() {
     }
   };
 
-  const handleDeleteGoal = async (goalId) => {
+  const handleConfirmDeleteGoal = async () => {
+    if (!goalToDelete) return;
+    const goalId = goalToDelete._id;
     setError('');
     setSuccessMessage('');
     setBusyGoalId(goalId);
@@ -134,6 +138,8 @@ function Goals() {
       if (activeFundGoalId === goalId) {
         setActiveFundGoalId('');
       }
+      setGoalToDelete(null);
+      setSuccessMessage('Savings goal deleted.');
       await loadGoals();
     } catch (err) {
       handleAuthOrError(err, 'Could not delete savings goal.');
@@ -142,7 +148,8 @@ function Goals() {
     }
   };
 
-  const totalSaved = goals.reduce((sum, g) => sum + Number(g.savedAmount || 0), 0);
+  const totalSaved =
+    Math.round(goals.reduce((sum, g) => sum + Number(g.savedAmount || 0), 0) * 100) / 100;
 
   return (
     <section className="dashboard-shell">
@@ -337,7 +344,7 @@ function Goals() {
                         <button
                           type="button"
                           className="btn-delete"
-                          onClick={() => handleDeleteGoal(goal._id)}
+                          onClick={() => setGoalToDelete(goal)}
                           disabled={isBusy}
                         >
                           Delete
@@ -351,6 +358,21 @@ function Goals() {
           )}
         </section>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(goalToDelete)}
+        title="Delete Savings Goal?"
+        message={
+          goalToDelete
+            ? `Are you sure you want to delete "${goalToDelete.name}" (${formatCurrency(goalToDelete.savedAmount)} saved of ${formatCurrency(goalToDelete.targetAmount)})?`
+            : ''
+        }
+        details="This permanently removes this savings goal and its contribution history."
+        confirmLabel="Delete Goal"
+        isLoading={Boolean(busyGoalId && goalToDelete && busyGoalId === goalToDelete._id)}
+        onConfirm={handleConfirmDeleteGoal}
+        onCancel={() => setGoalToDelete(null)}
+      />
     </section>
   );
 }

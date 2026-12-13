@@ -56,7 +56,9 @@ function WeeklyCheckInModal({ isOpen, onClose, onUnauthorized }) {
     goalsCount: 0,
   };
   const bills = Array.isArray(data?.billsDueNext7Days) ? data.billsDueNext7Days : [];
-  const remainingBudget = Number(data?.remainingBudget || 0);
+  const availableUntilPayday = Number(
+    data?.availableUntilPayday ?? data?.remainingBudget ?? 0,
+  );
 
   return (
     <div
@@ -117,11 +119,11 @@ function WeeklyCheckInModal({ isOpen, onClose, onUnauthorized }) {
               </div>
 
               <div className="mini-stat-box">
-                <span className="mini-stat-label">Remaining monthly budget</span>
+                <span className="mini-stat-label">Available until payday</span>
                 <strong
-                  className={`mini-stat-value ${remainingBudget >= 0 ? 'is-positive' : 'is-negative'}`}
+                  className={`mini-stat-value ${availableUntilPayday >= 0 ? 'is-positive' : 'is-negative'}`}
                 >
-                  {formatCurrency(remainingBudget)}
+                  {formatCurrency(availableUntilPayday)}
                 </strong>
               </div>
             </div>

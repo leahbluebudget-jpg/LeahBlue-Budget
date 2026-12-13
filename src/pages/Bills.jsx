@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import ConfirmModal from '../components/ConfirmModal.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
   createBill,
@@ -52,6 +53,8 @@ function Bills() {
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [busyBillId, setBusyBillId] = useState('');
+  const [billToDelete, setBillToDelete] = useState(null);
+  const [billForEarlyPayment, setBillForEarlyPayment] = useState(null);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
@@ -169,13 +172,26 @@ function Bills() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleTogglePaid = async (bill, forcePaid) => {
+  const handleTogglePaid = async (bill, forcePaid, options = {}) => {
+    const targetIsPaid = typeof forcePaid === 'boolean' ? forcePaid : !bill.isPaid;
+
+    // Require explicit confirmation before logging an early payment on an already-paid-for-cycle recurring bill
+    if (
+      targetIsPaid &&
+      bill.frequency !== 'one-time' &&
+      bill.isPaidForCurrentCycle &&
+      options.confirmEarlyPayment !== true
+    ) {
+      setBillForEarlyPayment(bill);
+      return;
+    }
+
     setError('');
     setSuccessMessage('');
     setBusyBillId(bill._id);
-    const targetIsPaid = typeof forcePaid === 'boolean' ? forcePaid : !bill.isPaid;
     try {
-      const response = await markBillPaid(bill._id, targetIsPaid);
+      const response = await markBillPaid(bill._id, targetIsPaid, options);
+      setBillForEarlyPayment(null);
       if (response && response.rolledForward && response.nextDueDate) {
         const nextDateFormatted = formatUtcDate(response.nextDueDate);
         setSuccessMessage(
@@ -192,13 +208,19 @@ function Bills() {
       }
       await loadBills();
     } catch (err) {
+      if (err.status === 409 && err.response?.data?.code === 'ALREADY_PAID_FOR_CYCLE') {
+        setBillForEarlyPayment(bill);
+        return;
+      }
       handleAuthOrError(err, 'Could not update bill payment status.');
     } finally {
       setBusyBillId('');
     }
   };
 
-  const handleDelete = async (billId) => {
+  const handleConfirmDelete = async () => {
+    if (!billToDelete) return;
+    const billId = billToDelete._id;
     setError('');
     setSuccessMessage('');
     setBusyBillId(billId);
@@ -207,6 +229,8 @@ function Bills() {
       if (editingId === billId) {
         resetForm();
       }
+      setBillToDelete(null);
+      setSuccessMessage('Bill deleted.');
       await loadBills();
     } catch (err) {
       handleAuthOrError(err, 'Could not delete bill.');
@@ -428,9 +452,9 @@ function Bills() {
                         {bill.lastPaidDate && (
                           <span
                             className="last-paid-badge"
-                            title={`Payment logged on ${new Date(bill.lastPaidDate).toLocaleString()}`}
+                            title={`Payment logged on ${formatUtcDate(bill.lastPaidDate)}`}
                           >
-                            Last paid: {new Date(bill.lastPaidDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                            Last paid: {formatUtcMonthDay(bill.lastPaidDate)}
                           </span>
                         )}
                       </div>
@@ -447,13 +471,7 @@ function Bills() {
                               .slice(0, 5)
                               .map((p, idx) => (
                                 <li key={idx} className="bill-history-item">
-                                  <span>
-                                    {new Date(p.paidAt).toLocaleDateString(undefined, {
-                                      month: 'short',
-                                      day: 'numeric',
-                                      year: 'numeric',
-                                    })}
-                                  </span>
+                                  <span>{formatUtcDate(p.paidAt)}</span>
                                   <span>{formatCurrency(p.amount)}</span>
                                 </li>
                               ))}
@@ -467,11 +485,19 @@ function Bills() {
                       <div className="bill-actions">
                         <button
                           type="button"
-                          className={bill.isPaid ? 'btn-secondary btn-compact' : 'btn-sage'}
+                          className={
+                            bill.isPaid || bill.isPaidForCurrentCycle
+                              ? 'btn-secondary btn-compact'
+                              : 'btn-sage'
+                          }
                           onClick={() => handleTogglePaid(bill)}
                           disabled={isBusy}
                         >
-                          {bill.isPaid ? 'Mark Unpaid' : 'Mark as Paid'}
+                          {bill.isPaid
+                            ? 'Mark Unpaid'
+                            : bill.isPaidForCurrentCycle
+                              ? 'Paid ✓ (Log Next)'
+                              : 'Mark as Paid'}
                         </button>
                         {bill.frequency !== 'one-time' && bill.lastPaidDate && (
                           <button
@@ -495,7 +521,7 @@ function Bills() {
                         <button
                           type="button"
                           className="btn-delete"
-                          onClick={() => handleDelete(bill._id)}
+                          onClick={() => setBillToDelete(bill)}
                           disabled={isBusy}
                         >
                           Delete
@@ -509,6 +535,45 @@ function Bills() {
           )}
         </section>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(billToDelete)}
+        title="Delete Bill?"
+        message={
+          billToDelete
+            ? `Are you sure you want to delete "${billToDelete.name}" (${formatCurrency(billToDelete.amount)})?`
+            : ''
+        }
+        details="Historical expenses already recorded for this bill will remain in your transaction history."
+        confirmLabel="Delete Bill"
+        isLoading={Boolean(busyBillId && billToDelete && busyBillId === billToDelete._id)}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setBillToDelete(null)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(billForEarlyPayment)}
+        title="Log Early Next-Cycle Payment?"
+        message={
+          billForEarlyPayment
+            ? `"${billForEarlyPayment.name}" is already marked paid for ${currentMonthShort}${
+                billForEarlyPayment.nextDueDate
+                  ? ` (next due ${formatUtcDate(billForEarlyPayment.nextDueDate)})`
+                  : ''
+              }. Do you want to log an early payment for the next billing cycle (${formatCurrency(billForEarlyPayment.amount)})?`
+            : ''
+        }
+        confirmLabel="Log Early Payment"
+        confirmVariant="primary"
+        isLoading={Boolean(
+          busyBillId && billForEarlyPayment && busyBillId === billForEarlyPayment._id,
+        )}
+        onConfirm={() =>
+          billForEarlyPayment &&
+          handleTogglePaid(billForEarlyPayment, true, { confirmEarlyPayment: true })
+        }
+        onCancel={() => setBillForEarlyPayment(null)}
+      />
     </section>
   );
 }

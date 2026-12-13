@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AddExpense from '../components/AddExpense.jsx';
+import ConfirmModal from '../components/ConfirmModal.jsx';
 import WeeklyCheckInModal from '../components/WeeklyCheckInModal.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
@@ -10,13 +11,31 @@ import {
   getExpenses,
   getIncome,
   getPaycheckPlans,
+  updateExpense,
 } from '../services/api.js';
 import {
   formatCurrency,
   formatOrdinalDay,
   formatPaydayWithWeekday,
   formatUtcDate,
+  getLocalTodayDateString,
 } from '../utils/formatters.js';
+
+const BASE_EXPENSE_CATEGORIES = [
+  'Groceries',
+  'Gas',
+  'Kids',
+  'Household',
+  'Dining Out',
+  'Housing',
+  'Utilities',
+  'Internet & Phone',
+  'Auto & Insurance',
+  'Childcare',
+  'Subscriptions',
+  'Bills',
+  'Other',
+];
 
 function formatMonthHeading(monthLabel) {
   if (!monthLabel) return 'This Month';
@@ -56,6 +75,17 @@ function Dashboard() {
   const [expenses, setExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState('');
+  const [expenseToDelete, setExpenseToDelete] = useState(null);
+  const [editingExpense, setEditingExpense] = useState(null);
+  const [editForm, setEditForm] = useState({
+    description: '',
+    amount: '',
+    category: 'Groceries',
+    date: getLocalTodayDateString(),
+    note: '',
+  });
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [editError, setEditError] = useState('');
   const [isCheckInOpen, setIsCheckInOpen] = useState(false);
   const [error, setError] = useState('');
   const [checklistStatus, setChecklistStatus] = useState({
@@ -146,11 +176,14 @@ function Dashboard() {
     };
   }, [fetchDashboardData, location.key, location.pathname]);
 
-  const handleDeleteExpense = async (expenseId) => {
+  const handleConfirmDeleteExpense = async () => {
+    if (!expenseToDelete) return;
+    const expenseId = expenseToDelete._id;
     setError('');
     setDeletingId(expenseId);
     try {
       await deleteExpense(expenseId);
+      setExpenseToDelete(null);
       await fetchDashboardData();
     } catch (err) {
       if (err.status === 401) {
@@ -163,6 +196,87 @@ function Dashboard() {
       setDeletingId('');
     }
   };
+
+  const handleOpenEditExpense = (expense) => {
+    setEditError('');
+    setEditingExpense(expense);
+    setEditForm({
+      description: expense.description || '',
+      amount: String(expense.amount ?? ''),
+      category: expense.category || 'Other',
+      date: expense.date ? String(expense.date).slice(0, 10) : getLocalTodayDateString(),
+      note: expense.note || '',
+    });
+  };
+
+  const handleCloseEditExpense = useCallback(() => {
+    if (isSavingEdit) return;
+    setEditingExpense(null);
+    setEditError('');
+  }, [isSavingEdit]);
+
+  useEffect(() => {
+    if (!editingExpense) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !isSavingEdit) {
+        handleCloseEditExpense();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [editingExpense, isSavingEdit, handleCloseEditExpense]);
+
+  const handleSaveEditExpense = async (event) => {
+    event.preventDefault();
+    if (!editingExpense) return;
+    setEditError('');
+
+    const numericAmount = Number(editForm.amount);
+    if (!editForm.description.trim() || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setEditError('Please enter a description and an amount greater than $0.');
+      return;
+    }
+    if (!editForm.date) {
+      setEditError('Please choose a valid date.');
+      return;
+    }
+
+    setIsSavingEdit(true);
+    try {
+      await updateExpense(editingExpense._id, {
+        description: editForm.description.trim(),
+        amount: Math.round(numericAmount * 100) / 100,
+        category: editForm.category.trim() || 'Other',
+        date: editForm.date,
+        note: editForm.note.trim(),
+      });
+      setEditingExpense(null);
+      await fetchDashboardData();
+    } catch (err) {
+      if (err.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
+      setEditError(err.message || 'Unable to update expense.');
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  const editCategoryOptions = useMemo(() => {
+    const set = new Set(BASE_EXPENSE_CATEGORIES);
+    for (const exp of expenses) {
+      if (exp?.category) set.add(exp.category);
+    }
+    if (editingExpense?.category) {
+      set.add(editingExpense.category);
+    }
+    if (editForm.category) {
+      set.add(editForm.category);
+    }
+    return Array.from(set);
+  }, [expenses, editingExpense, editForm.category]);
 
   const safeToSpend =
     summary.availableUntilPayday !== undefined
@@ -549,7 +663,7 @@ function Dashboard() {
             Recent Transactions
           </h2>
           <p className="panel-subtitle">
-            Review your logged expenses and remove any entry you no longer need.
+            Review, edit, or remove your logged expenses.
           </p>
         </header>
 
@@ -576,16 +690,26 @@ function Dashboard() {
                   {expense.note && <div className="transaction-note">{expense.note}</div>}
                 </div>
 
-                <div className="transaction-right">
+                <div className="transaction-right" style={{ flexWrap: 'wrap' }}>
                   <span className="transaction-amount">{formatCurrency(expense.amount)}</span>
-                  <button
-                    type="button"
-                    className="btn-delete"
-                    onClick={() => handleDeleteExpense(expense._id)}
-                    disabled={deletingId === expense._id}
-                  >
-                    {deletingId === expense._id ? 'Deleting...' : 'Delete'}
-                  </button>
+                  <div className="bill-actions">
+                    <button
+                      type="button"
+                      className="btn-secondary btn-compact"
+                      onClick={() => handleOpenEditExpense(expense)}
+                      disabled={deletingId === expense._id}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-delete"
+                      onClick={() => setExpenseToDelete(expense)}
+                      disabled={deletingId === expense._id}
+                    >
+                      {deletingId === expense._id ? 'Deleting...' : 'Delete'}
+                    </button>
+                  </div>
                 </div>
               </li>
             ))}
@@ -600,6 +724,179 @@ function Dashboard() {
           logout();
           navigate('/', { replace: true });
         }}
+      />
+
+      {/* Edit Expense Modal */}
+      {editingExpense && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) handleCloseEditExpense();
+          }}
+        >
+          <div
+            className="modal-card"
+            style={{ maxWidth: '500px' }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-expense-title"
+          >
+            <header className="modal-header">
+              <div>
+                <span className="brand-eyebrow">Edit Transaction</span>
+                <h2 id="edit-expense-title" className="card-title" style={{ fontSize: '1.25rem' }}>
+                  Update Expense
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={handleCloseEditExpense}
+                disabled={isSavingEdit}
+                aria-label="Close edit expense dialog"
+              >
+                Close
+              </button>
+            </header>
+
+            {editError && <div className="alert-error">{editError}</div>}
+
+            {editingExpense.billId && (
+              <div
+                className="alert-success"
+                style={{ fontSize: '0.84rem', lineHeight: 1.45 }}
+              >
+                This transaction is linked to a bill payment. Updating the amount or date will
+                automatically sync with that bill&apos;s payment history.
+              </div>
+            )}
+
+            <form className="form-stack" onSubmit={handleSaveEditExpense}>
+              <div className="field-group">
+                <label className="field-label" htmlFor="edit-expense-description">
+                  Description
+                </label>
+                <input
+                  id="edit-expense-description"
+                  className="field-input"
+                  type="text"
+                  value={editForm.description}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({ ...prev, description: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+
+              <div className="schedule-grid">
+                <div className="field-group">
+                  <label className="field-label" htmlFor="edit-expense-amount">
+                    Amount ($)
+                  </label>
+                  <input
+                    id="edit-expense-amount"
+                    className="field-input"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={editForm.amount}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, amount: e.target.value }))
+                    }
+                    required
+                  />
+                </div>
+
+                <div className="field-group">
+                  <label className="field-label" htmlFor="edit-expense-category">
+                    Category
+                  </label>
+                  <select
+                    id="edit-expense-category"
+                    className="field-input"
+                    value={editForm.category}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, category: e.target.value }))
+                    }
+                  >
+                    {editCategoryOptions.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="field-group">
+                <label className="field-label" htmlFor="edit-expense-date">
+                  Date
+                </label>
+                <input
+                  id="edit-expense-date"
+                  className="field-input"
+                  type="date"
+                  value={editForm.date}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({ ...prev, date: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+
+              <div className="field-group">
+                <label className="field-label" htmlFor="edit-expense-note">
+                  Note (optional)
+                </label>
+                <input
+                  id="edit-expense-note"
+                  className="field-input"
+                  type="text"
+                  placeholder="Optional note"
+                  value={editForm.note}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({ ...prev, note: e.target.value }))
+                  }
+                />
+              </div>
+
+              <div className="action-row">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={handleCloseEditExpense}
+                  disabled={isSavingEdit}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn-primary" disabled={isSavingEdit}>
+                  {isSavingEdit ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <ConfirmModal
+        isOpen={Boolean(expenseToDelete)}
+        title="Delete Expense?"
+        message={
+          expenseToDelete
+            ? `Are you sure you want to delete "${expenseToDelete.description}" (${formatCurrency(expenseToDelete.amount)})?`
+            : ''
+        }
+        details={
+          expenseToDelete?.billId
+            ? 'This expense is linked to a bill payment. Deleting it will also remove it from the bill’s payment history and roll back the bill’s paid status if it was the latest payment.'
+            : ''
+        }
+        confirmLabel="Delete Expense"
+        isLoading={Boolean(deletingId)}
+        onConfirm={handleConfirmDeleteExpense}
+        onCancel={() => setExpenseToDelete(null)}
       />
     </section>
   );

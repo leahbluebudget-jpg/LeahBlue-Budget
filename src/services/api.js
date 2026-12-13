@@ -1,3 +1,5 @@
+import { getLocalTodayDateString } from '../utils/formatters.js';
+
 function resolveApiBaseUrl(rawValue) {
   const cleaned = (rawValue || '').trim().replace(/\/+$/, '');
   if (!cleaned) return '/api';
@@ -126,6 +128,13 @@ export function getExpenses() {
   return apiRequest('/expenses');
 }
 
+export function updateExpense(id, payload) {
+  return apiRequest(`/expenses/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
 export function deleteExpense(id) {
   return apiRequest(`/expenses/${id}`, {
     method: 'DELETE',
@@ -164,10 +173,17 @@ export function deleteBill(id) {
   });
 }
 
-export function markBillPaid(id, isPaid = true) {
+export function markBillPaid(id, isPaid = true, options = {}) {
+  const body = { isPaid };
+  if (isPaid) {
+    body.paidDate = options.paidDate || getLocalTodayDateString();
+    if (options.confirmEarlyPayment === true) {
+      body.confirmEarlyPayment = true;
+    }
+  }
   return apiRequest(`/bills/${id}/pay`, {
     method: 'PATCH',
-    body: JSON.stringify({ isPaid }),
+    body: JSON.stringify(body),
   });
 }
 
@@ -183,9 +199,13 @@ export function createGoal(payload) {
 }
 
 export function updateGoal(id, payload) {
+  const body =
+    payload && payload.contribution !== undefined && !payload.contributionDate
+      ? { ...payload, contributionDate: getLocalTodayDateString() }
+      : payload;
   return apiRequest(`/goals/${id}`, {
     method: 'PATCH',
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
   });
 }
 
@@ -294,9 +314,20 @@ export function getPaycheckPlans() {
   return apiRequest('/paycheck-plans');
 }
 
+export function getPaycheckPlanById(id) {
+  return apiRequest(`/paycheck-plans/${id}`);
+}
+
 export function createPaycheckPlan(payload) {
   return apiRequest('/paycheck-plans', {
     method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updatePaycheckPlan(id, payload) {
+  return apiRequest(`/paycheck-plans/${id}`, {
+    method: 'PUT',
     body: JSON.stringify(payload),
   });
 }

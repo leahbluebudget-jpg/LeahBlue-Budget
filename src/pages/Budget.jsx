@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import ConfirmModal from '../components/ConfirmModal.jsx';
 import HowItWorks from '../components/HowItWorks.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
@@ -88,6 +89,8 @@ function Budget() {
   const [isSavingIncome, setIsSavingIncome] = useState(false);
   const [isSavingBudgets, setIsSavingBudgets] = useState(false);
   const [busyIncomeId, setBusyIncomeId] = useState('');
+  const [incomeToDelete, setIncomeToDelete] = useState(null);
+  const [categoryToRemove, setCategoryToRemove] = useState('');
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
@@ -263,7 +266,9 @@ function Budget() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleDeleteIncome = async (incomeId) => {
+  const handleDeleteIncome = async () => {
+    if (!incomeToDelete) return;
+    const incomeId = incomeToDelete._id;
     setError('');
     setSuccessMessage('');
     setBusyIncomeId(incomeId);
@@ -272,6 +277,7 @@ function Budget() {
       if (editingIncomeId === incomeId) {
         resetIncomeForm();
       }
+      setIncomeToDelete(null);
       setSuccessMessage('Income source removed.');
       await loadIncomes();
     } catch (err) {
@@ -282,15 +288,11 @@ function Budget() {
   };
 
   const handleCategoryAmountChange = (index, nextValue) => {
+    // Preserve raw string while typing so decimal amounts like "37." / "37.50" work smoothly
     setCategoryBudgets((prev) => {
       const list = Array.isArray(prev) ? prev : [];
       return list.map((item, idx) =>
-        idx === index
-          ? {
-              ...item,
-              targetAmount: nextValue === '' ? '' : Math.max(0, Number(nextValue)),
-            }
-          : item,
+        idx === index ? { ...item, targetAmount: nextValue } : item,
       );
     });
   };
@@ -360,8 +362,9 @@ function Budget() {
     }
   };
 
-  const handleRemoveCategory = async (categoryName) => {
-    if (isSavingBudgets) return;
+  const handleConfirmRemoveCategory = async () => {
+    if (!categoryToRemove || isSavingBudgets) return;
+    const categoryName = categoryToRemove;
     const list = Array.isArray(categoryBudgets) ? categoryBudgets : [];
     const updated = list.filter((item) => item.category !== categoryName);
     setCategoryBudgets(updated);
@@ -371,8 +374,10 @@ function Budget() {
       if (Array.isArray(saved)) {
         setCategoryBudgets(saved);
       }
+      setCategoryToRemove('');
       setSuccessMessage(`Removed "${categoryName}" from category budgets.`);
     } catch {
+      setCategoryToRemove('');
       setSuccessMessage(`Removed "${categoryName}" from category budgets.`);
     } finally {
       setIsSavingBudgets(false);
@@ -675,7 +680,7 @@ function Budget() {
                           <button
                             type="button"
                             className="btn-delete"
-                            onClick={() => handleDeleteIncome(income._id)}
+                            onClick={() => setIncomeToDelete(income)}
                             disabled={isBusy}
                           >
                             Delete
@@ -730,14 +735,14 @@ function Budget() {
                         className="field-input budget-amount-input"
                         type="number"
                         min="0"
-                        step="1"
+                        step="0.01"
                         value={item.targetAmount}
                         onChange={(e) => handleCategoryAmountChange(index, e.target.value)}
                       />
                       <button
                         type="button"
                         className="btn-delete"
-                        onClick={() => handleRemoveCategory(item.category)}
+                        onClick={() => setCategoryToRemove(item.category)}
                         disabled={isSavingBudgets}
                         aria-label={`Remove ${item.category}`}
                       >
@@ -790,8 +795,8 @@ function Budget() {
                   className="field-input"
                   type="number"
                   min="0"
-                  step="1"
-                  placeholder="75"
+                  step="0.01"
+                  placeholder="75.00"
                   value={newCategoryTarget}
                   onChange={(e) => setNewCategoryTarget(e.target.value)}
                 />
@@ -803,6 +808,35 @@ function Budget() {
           </form>
         </section>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(incomeToDelete)}
+        title="Delete Income Source?"
+        message={
+          incomeToDelete
+            ? `Are you sure you want to delete "${incomeToDelete.sourceName}" (${formatCurrency(incomeToDelete.amount)})?`
+            : ''
+        }
+        details="This will update your monthly income projection and Safe-to-Spend calculations immediately."
+        confirmLabel="Delete Income"
+        isLoading={Boolean(busyIncomeId)}
+        onConfirm={handleDeleteIncome}
+        onCancel={() => setIncomeToDelete(null)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(categoryToRemove)}
+        title="Remove Category Budget?"
+        message={
+          categoryToRemove
+            ? `Are you sure you want to remove "${categoryToRemove}" from your monthly category budgets?`
+            : ''
+        }
+        confirmLabel="Remove Category"
+        isLoading={isSavingBudgets}
+        onConfirm={handleConfirmRemoveCategory}
+        onCancel={() => setCategoryToRemove('')}
+      />
     </section>
   );
 }
