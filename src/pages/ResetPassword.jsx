@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import logoImg from '../assets/Money Flow 360 Logo.png';
+import PasswordInput from '../components/PasswordInput.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { resetPassword, verifyResetToken } from '../services/api.js';
 
@@ -188,14 +189,14 @@ function ResetPassword() {
                 <label className="field-label" htmlFor="reset-new-password">
                   New Password / Passphrase
                 </label>
-                <input
+                <PasswordInput
                   id="reset-new-password"
                   className="field-input"
-                  type="password"
                   placeholder="At least 15 characters (e.g., 3–4 word passphrase)"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   minLength={MIN_PASSWORD_LENGTH}
+                  autoComplete="new-password"
                   required
                 />
                 <div
@@ -233,14 +234,14 @@ function ResetPassword() {
                 <label className="field-label" htmlFor="reset-confirm-password">
                   Confirm New Password
                 </label>
-                <input
+                <PasswordInput
                   id="reset-confirm-password"
                   className="field-input"
-                  type="password"
                   placeholder="Repeat new password or passphrase"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   minLength={MIN_PASSWORD_LENGTH}
+                  autoComplete="new-password"
                   required
                 />
               </div>

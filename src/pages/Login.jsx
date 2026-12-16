@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import logoImg from '../assets/Money Flow 360 Logo.png';
+import PasswordInput from '../components/PasswordInput.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 function Login() {
@@ -66,13 +67,13 @@ function Login() {
             <label className="field-label" htmlFor="login-password">
               Password
             </label>
-            <input
+            <PasswordInput
               id="login-password"
               className="field-input"
-              type="password"
               placeholder="Enter your password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
               required
             />
             <div style={{ textAlign: 'right', marginTop: '0.25rem' }}>

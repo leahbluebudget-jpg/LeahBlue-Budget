@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import logoImg from '../assets/Money Flow 360 Logo.png';
+import PasswordInput from '../components/PasswordInput.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { verifyActivationToken } from '../services/api.js';
 
@@ -174,14 +175,14 @@ function Register() {
             <label className="field-label" htmlFor="register-password">
               Password / Passphrase
             </label>
-            <input
+            <PasswordInput
               id="register-password"
               className="field-input"
-              type="password"
               placeholder="At least 15 characters (e.g., 3–4 word passphrase)"
               minLength={MIN_PASSWORD_LENGTH}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
               required
             />
             <div
