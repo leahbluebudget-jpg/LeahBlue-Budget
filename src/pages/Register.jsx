@@ -138,7 +138,10 @@ function Register() {
             {isAccessKeyError && (
               <a
                 className="alert-link"
-                href={import.meta.env.VITE_STAN_STORE_PRODUCT_URL || 'https://stan.store/LeahBlue'}
+                href={
+                  import.meta.env.VITE_STAN_STORE_PRODUCT_URL ||
+                  'https://stan.store/LeahBlue/p/moneyflow-360'
+                }
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{ display: 'inline-block', marginTop: '0.35rem' }}
