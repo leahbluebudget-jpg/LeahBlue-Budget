@@ -978,11 +978,11 @@ input[type='date'] {
 
 .modal-header-sticky {
   position: sticky;
-  top: 0;
+  top: -1.75rem;
   z-index: 2;
   background-color: var(--bg-ivory);
-  padding: 0.25rem 0 0.6rem;
-  margin-top: -0.25rem;
+  margin-top: -1.75rem;
+  padding: 1.75rem 0 0.75rem;
   border-bottom: 1px solid var(--border-warm);
 }
 
@@ -2017,6 +2017,12 @@ input[type='date'] {
   .modal-card {
     padding: 1.15rem 1rem;
     gap: 1rem;
+  }
+
+  .modal-header-sticky {
+    top: -1.15rem;
+    margin-top: -1.15rem;
+    padding: 1.15rem 0 0.65rem;
   }
 
   .bill-actions {

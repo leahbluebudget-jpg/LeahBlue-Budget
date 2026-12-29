@@ -66,6 +66,23 @@ function resolveBillsForSavedPlan(plan, suggestion) {
     return plan.reservedBills.map((b, idx) => {
       const billIdKey = b.billId ? String(b.billId) : '';
       const liveMatch = billIdKey ? liveById.get(billIdKey) : null;
+      const resolvedNextDue = b.nextDueDate || liveMatch?.nextDueDate || null;
+      let computedOverdue = false;
+      if (isFutureOrTodayPlan) {
+        if (liveMatch && typeof liveMatch.isOverdue === 'boolean') {
+          computedOverdue = liveMatch.isOverdue;
+        } else if (resolvedNextDue) {
+          const dueDateObj = new Date(resolvedNextDue);
+          if (!Number.isNaN(dueDateObj.getTime())) {
+            const dueMs = Date.UTC(
+              dueDateObj.getUTCFullYear(),
+              dueDateObj.getUTCMonth(),
+              dueDateObj.getUTCDate(),
+            );
+            computedOverdue = dueMs < todayStartMs;
+          }
+        }
+      }
       return {
         _id: String(b.billId || b._id || `saved-bill-${idx}`),
         billId: billIdKey || undefined,
@@ -73,8 +90,8 @@ function resolveBillsForSavedPlan(plan, suggestion) {
         amount: fromCents(toCents(b.amount)),
         category: b.category || 'Bills',
         dueDate: liveMatch?.dueDate ?? b.dueDate,
-        nextDueDate: b.nextDueDate || liveMatch?.nextDueDate || null,
-        isOverdue: false,
+        nextDueDate: resolvedNextDue,
+        isOverdue: computedOverdue,
         selected: b.selected !== undefined ? Boolean(b.selected) : true,
       };
     });
@@ -393,7 +410,7 @@ function PaycheckPlanner() {
     e.preventDefault();
     const trimmed = newCategoryName.trim();
     if (!trimmed) return;
-    setCategoryAllocations((prev) => [...prev, { name: trimmed, amount: '50' }]);
+    setCategoryAllocations((prev) => [...prev, { name: trimmed, amount: '0' }]);
     setNewCategoryName('');
   };
 

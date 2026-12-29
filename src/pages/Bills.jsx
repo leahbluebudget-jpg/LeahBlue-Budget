@@ -463,14 +463,7 @@ function Bills() {
                     className={`transaction-item bill-item ${isPaidForCycle ? 'is-paid' : ''} ${bill.isOverdue && !isPaidForCycle ? 'is-overdue' : ''}`}
                   >
                     <div className="transaction-main">
-                      <div className="transaction-title">
-                        {bill.name}
-                        {bill.isOverdue && !isPaidForCycle && (
-                          <span className="badge-overdue" style={{ marginLeft: '0.5rem' }}>
-                            Overdue
-                          </span>
-                        )}
-                      </div>
+                      <div className="transaction-title">{bill.name}</div>
                       <div className="transaction-meta">
                         <span className="category-tag">{bill.category}</span>
                         <span className={bill.isOverdue && !isPaidForCycle ? 'text-overdue' : ''}>

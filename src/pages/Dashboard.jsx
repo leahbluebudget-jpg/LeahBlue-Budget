@@ -559,7 +559,7 @@ function Dashboard() {
             </h2>
             <p className="panel-subtitle">
               {summary.nextPayDate
-                ? `Unpaid bills due before your next paycheck on ${formatUtcDate(summary.nextPayDate)}.`
+                ? `Unpaid bills due on or before your next paycheck on ${formatUtcDate(summary.nextPayDate)}.`
                 : 'Add your paycheck schedule in Paycheck Setup to track bills due before payday.'}
             </p>
           </div>
