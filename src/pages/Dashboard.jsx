@@ -51,6 +51,13 @@ function formatMonthHeading(monthLabel) {
   });
 }
 
+function getCurrentUtcWeekKey() {
+  const now = new Date();
+  const todayStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const weekStartMs = todayStartMs - now.getUTCDay() * 24 * 60 * 60 * 1000;
+  return new Date(weekStartMs).toISOString().slice(0, 10);
+}
+
 function Dashboard() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -86,6 +93,8 @@ function Dashboard() {
   });
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [editError, setEditError] = useState('');
+  const [expenseToastResetKey, setExpenseToastResetKey] = useState(0);
+  const [dashboardNotice, setDashboardNotice] = useState('');
   const [isCheckInOpen, setIsCheckInOpen] = useState(false);
   const [error, setError] = useState('');
   const [checklistStatus, setChecklistStatus] = useState({
@@ -94,13 +103,30 @@ function Dashboard() {
     hasPlan: false,
   });
   const checklistStorageKey = `mf360_checklist_dismissed_${user?.id || user?.email || 'default'}`;
+  const checkInStorageKey = `mf360_weekly_checkin_${user?.id || user?.email || 'default'}`;
+  const currentWeekKey = getCurrentUtcWeekKey();
   const [isChecklistDismissed, setIsChecklistDismissed] = useState(
     () => localStorage.getItem(checklistStorageKey) === 'true',
+  );
+  const [completedCheckInWeek, setCompletedCheckInWeek] = useState(
+    () => localStorage.getItem(checkInStorageKey) || '',
   );
 
   useEffect(() => {
     setIsChecklistDismissed(localStorage.getItem(checklistStorageKey) === 'true');
   }, [checklistStorageKey]);
+
+  useEffect(() => {
+    setCompletedCheckInWeek(localStorage.getItem(checkInStorageKey) || '');
+  }, [checkInStorageKey]);
+
+  useEffect(() => {
+    if (!dashboardNotice) return undefined;
+    const timer = setTimeout(() => {
+      setDashboardNotice('');
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [dashboardNotice]);
 
   const fetchDashboardData = useCallback(
     async (isCancelled) => {
@@ -184,6 +210,8 @@ function Dashboard() {
     try {
       await deleteExpense(expenseId);
       setExpenseToDelete(null);
+      setExpenseToastResetKey((k) => k + 1);
+      setDashboardNotice('Expense deleted.');
       await fetchDashboardData();
     } catch (err) {
       if (err.status === 401) {
@@ -251,6 +279,8 @@ function Dashboard() {
         note: editForm.note.trim(),
       });
       setEditingExpense(null);
+      setExpenseToastResetKey((k) => k + 1);
+      setDashboardNotice('Expense updated.');
       await fetchDashboardData();
     } catch (err) {
       if (err.status === 401) {
@@ -303,6 +333,15 @@ function Dashboard() {
     localStorage.setItem(checklistStorageKey, 'true');
   };
 
+  const handleWeeklyCheckInCompleted = (weekStartIso) => {
+    const weekKey = weekStartIso ? String(weekStartIso).slice(0, 10) : currentWeekKey;
+    localStorage.setItem(checkInStorageKey, weekKey);
+    setCompletedCheckInWeek(weekKey);
+    setDashboardNotice('Weekly check-in completed.');
+  };
+
+  const isCheckedInThisWeek = completedCheckInWeek === currentWeekKey;
+
   return (
     <section className="dashboard-shell">
       <header className="dashboard-topbar">
@@ -328,12 +367,17 @@ function Dashboard() {
             className="btn-secondary"
             onClick={() => setIsCheckInOpen(true)}
           >
-            Weekly Check-In
+            {isCheckedInThisWeek ? 'Weekly Check-In ✓' : 'Weekly Check-In'}
           </button>
         </div>
       </header>
 
       {error && <div className="alert-error">{error}</div>}
+      {dashboardNotice && (
+        <div className="alert-success" role="status">
+          ✓ {dashboardNotice}
+        </div>
+      )}
 
       {/* Guided Empty State / Getting Started Checklist */}
       {showChecklist && (
@@ -654,7 +698,10 @@ function Dashboard() {
           )}
         </section>
 
-        <AddExpense onExpenseAdded={fetchDashboardData} />
+        <AddExpense
+          onExpenseAdded={fetchDashboardData}
+          resetToastKey={expenseToastResetKey}
+        />
       </div>
 
       <section className="panel-card" aria-labelledby="recent-transactions-heading">
@@ -720,6 +767,7 @@ function Dashboard() {
       <WeeklyCheckInModal
         isOpen={isCheckInOpen}
         onClose={() => setIsCheckInOpen(false)}
+        onCompleted={handleWeeklyCheckInCompleted}
         onUnauthorized={() => {
           logout();
           navigate('/', { replace: true });

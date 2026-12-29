@@ -387,11 +387,24 @@ function Budget() {
   const { estimatedMonthlyIncome, plannedCategoryTotal, projectedRemainder } = useMemo(() => {
     const safeIncomes = Array.isArray(incomes) ? incomes : [];
     const safeBudgets = Array.isArray(categoryBudgets) ? categoryBudgets : [];
+    const now = new Date();
+    const currentYear = now.getUTCFullYear();
+    const currentMonth = now.getUTCMonth();
 
-    const incomeCents = safeIncomes.reduce(
-      (sum, item) => sum + toMonthlyIncomeCents(item?.amount, item?.paySchedule),
-      0,
-    );
+    const incomeCents = safeIncomes.reduce((sum, item) => {
+      if (item?.paySchedule === 'irregular') {
+        if (!item?.nextPayDate) return sum;
+        const parsed = new Date(item.nextPayDate);
+        if (
+          Number.isNaN(parsed.getTime()) ||
+          parsed.getUTCFullYear() !== currentYear ||
+          parsed.getUTCMonth() !== currentMonth
+        ) {
+          return sum;
+        }
+      }
+      return sum + toMonthlyIncomeCents(item?.amount, item?.paySchedule);
+    }, 0);
     const budgetCents = safeBudgets.reduce(
       (sum, item) => sum + roundCents(item?.targetAmount),
       0,
@@ -654,13 +667,13 @@ function Budget() {
                           <span className="category-tag">{cadenceLabel}</span>
                           {income.paySchedule === 'twice-monthly' && (income.firstPayDay || income.secondPayDay) ? (
                             <span>
-                              Pay days: {formatOrdinalDay(income.firstPayDay || 1)} &amp; {formatOrdinalDay(income.secondPayDay || 15)} (Next: {formatUtcDate(income.nextPayDate)})
+                              Pay days: {formatOrdinalDay(income.firstPayDay || 1)} &amp; {formatOrdinalDay(income.secondPayDay || 15)} (Next: {formatUtcDate(income.upcomingPayDate || income.nextPayDate)})
                             </span>
                           ) : income.paySchedule === 'irregular' ? (
                             <span>{income.nextPayDate ? `Received: ${formatUtcDate(income.nextPayDate)}` : 'Irregular'}</span>
                           ) : (
-                            income.nextPayDate && (
-                              <span>Next pay: {formatUtcDate(income.nextPayDate)}</span>
+                            (income.upcomingPayDate || income.nextPayDate) && (
+                              <span>Next pay: {formatUtcDate(income.upcomingPayDate || income.nextPayDate)}</span>
                             )
                           )}
                         </div>

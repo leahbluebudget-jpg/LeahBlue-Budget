@@ -289,6 +289,8 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .field-label {
@@ -299,6 +301,8 @@ a:hover {
 
 .field-input {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 0.7rem 0.875rem;
   font-size: 0.95rem;
   color: var(--text-primary);
@@ -307,6 +311,17 @@ a:hover {
   border-radius: var(--radius-sm);
   outline: none;
   transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+input[type='date'].field-input,
+input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .field-input::placeholder {
@@ -961,6 +976,16 @@ a:hover {
   gap: 1rem;
 }
 
+.modal-header-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--bg-ivory);
+  padding: 0.25rem 0 0.6rem;
+  margin-top: -0.25rem;
+  border-bottom: 1px solid var(--border-warm);
+}
+
 .modal-close-btn {
   min-height: 40px;
   padding: 0.35rem 0.75rem;
@@ -1075,6 +1100,17 @@ a:hover {
   font-size: 1rem;
 }
 
+/* Keep compact buttons compact after base .btn-secondary sizing */
+.btn-compact,
+.btn-secondary.btn-compact {
+  min-height: 40px;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.875rem;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
 @media (min-width: 640px) {
   .dashboard-shell {
     padding: 2rem 1.5rem 3.5rem;
@@ -1140,6 +1176,16 @@ a:hover {
   color: var(--success-sage-text);
   background-color: var(--success-sage-soft);
   border: 1px solid var(--success-sage);
+  border-radius: var(--radius-sm);
+}
+
+.alert-warning {
+  padding: 0.75rem 0.95rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: #7c4a03;
+  background-color: #fef6e4;
+  border: 1px solid #e6b85c;
   border-radius: var(--radius-sm);
 }
 
@@ -1966,6 +2012,22 @@ a:hover {
 
   .planner-add-category-row .btn-secondary {
     width: 100%;
+  }
+
+  .modal-card {
+    padding: 1.15rem 1rem;
+    gap: 1rem;
+  }
+
+  .bill-actions {
+    width: 100%;
+  }
+
+  .bill-actions .btn-compact,
+  .bill-actions .btn-sage,
+  .bill-actions .btn-delete {
+    padding: 0.4rem 0.65rem;
+    font-size: 0.82rem;
   }
 }
 

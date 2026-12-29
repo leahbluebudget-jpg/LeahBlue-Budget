@@ -89,7 +89,22 @@ function Login() {
         </form>
 
         <footer className="card-footer">
-          Have an activation link or token? <Link to="/register">Activate your account</Link>
+          <div>
+            Have an activation link or token? <Link to="/register">Activate your account</Link>
+          </div>
+          <div style={{ marginTop: '0.5rem', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+            Don&apos;t have access yet?{' '}
+            <a
+              href={
+                import.meta.env.VITE_STAN_STORE_PRODUCT_URL ||
+                'https://stan.store/LeahBlue/p/moneyflow-360'
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Get MoneyFlow 360 on Stan Store
+            </a>
+          </div>
         </footer>
       </div>
     </section>

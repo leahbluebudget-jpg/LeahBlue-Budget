@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createExpense } from '../services/api.js';
 import { getLocalTodayDateString } from '../utils/formatters.js';
 
@@ -11,7 +11,7 @@ const EXPENSE_CATEGORIES = [
   'Other',
 ];
 
-function AddExpense({ onExpenseAdded }) {
+function AddExpense({ onExpenseAdded, resetToastKey = 0 }) {
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState(EXPENSE_CATEGORIES[0]);
@@ -20,6 +20,20 @@ function AddExpense({ onExpenseAdded }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+
+  useEffect(() => {
+    if (resetToastKey > 0) {
+      setSuccessMessage('');
+    }
+  }, [resetToastKey]);
+
+  useEffect(() => {
+    if (!successMessage) return undefined;
+    const timer = setTimeout(() => {
+      setSuccessMessage('');
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [successMessage]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();

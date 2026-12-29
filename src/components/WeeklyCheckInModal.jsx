@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { getWeeklyCheckIn } from '../services/api.js';
 import { formatCurrency, formatOrdinalDay, formatUtcDate } from '../utils/formatters.js';
 
-function WeeklyCheckInModal({ isOpen, onClose, onUnauthorized }) {
+function WeeklyCheckInModal({ isOpen, onClose, onUnauthorized, onCompleted }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -74,7 +74,7 @@ function WeeklyCheckInModal({ isOpen, onClose, onUnauthorized }) {
         aria-modal="true"
         aria-labelledby="weekly-checkin-title"
       >
-        <header className="modal-header">
+        <header className="modal-header modal-header-sticky">
           <div>
             <span className="brand-eyebrow">Weekly Check-In</span>
             <h2 id="weekly-checkin-title" className="card-title">
@@ -190,7 +190,16 @@ function WeeklyCheckInModal({ isOpen, onClose, onUnauthorized }) {
           </>
         ) : null}
 
-        <button type="button" className="btn-primary" onClick={onClose}>
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={() => {
+            if (typeof onCompleted === 'function') {
+              onCompleted(data?.weekStart || new Date().toISOString().slice(0, 10));
+            }
+            onClose();
+          }}
+        >
           Done for this week
         </button>
       </div>

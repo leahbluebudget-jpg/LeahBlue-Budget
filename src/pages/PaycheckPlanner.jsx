@@ -46,17 +46,38 @@ function mapSuggestionBills(bills) {
 
 function resolveBillsForSavedPlan(plan, suggestion) {
   if (Array.isArray(plan.reservedBills) && plan.reservedBills.length > 0) {
-    return plan.reservedBills.map((b, idx) => ({
-      _id: String(b.billId || b._id || `saved-bill-${idx}`),
-      billId: b.billId ? String(b.billId) : undefined,
-      name: b.name || 'Bill',
-      amount: fromCents(toCents(b.amount)),
-      category: b.category || 'Bills',
-      dueDate: b.dueDate,
-      nextDueDate: b.nextDueDate || null,
-      isOverdue: false,
-      selected: b.selected !== undefined ? Boolean(b.selected) : true,
-    }));
+    const now = new Date();
+    const todayStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const planDate = plan.payDate ? new Date(plan.payDate) : null;
+    const isFutureOrTodayPlan =
+      planDate &&
+      !Number.isNaN(planDate.getTime()) &&
+      Date.UTC(planDate.getUTCFullYear(), planDate.getUTCMonth(), planDate.getUTCDate()) >=
+        todayStartMs;
+
+    const liveById = new Map();
+    if (isFutureOrTodayPlan && Array.isArray(suggestion?.reservedBills)) {
+      for (const live of suggestion.reservedBills) {
+        const key = String(live.billId || live._id || '');
+        if (key) liveById.set(key, live);
+      }
+    }
+
+    return plan.reservedBills.map((b, idx) => {
+      const billIdKey = b.billId ? String(b.billId) : '';
+      const liveMatch = billIdKey ? liveById.get(billIdKey) : null;
+      return {
+        _id: String(b.billId || b._id || `saved-bill-${idx}`),
+        billId: billIdKey || undefined,
+        name: b.name || 'Bill',
+        amount: fromCents(toCents(b.amount)),
+        category: b.category || 'Bills',
+        dueDate: liveMatch?.dueDate ?? b.dueDate,
+        nextDueDate: b.nextDueDate || liveMatch?.nextDueDate || null,
+        isOverdue: false,
+        selected: b.selected !== undefined ? Boolean(b.selected) : true,
+      };
+    });
   }
 
   const savedTotalCents = toCents(plan.reservedBillsTotal);
@@ -102,6 +123,8 @@ function PaycheckPlanner() {
   // Editing / Saved Plan Hydration State
   const [editingPlanId, setEditingPlanId] = useState('');
   const [loadedPlanDate, setLoadedPlanDate] = useState('');
+  const [actualNextPayDate, setActualNextPayDate] = useState('');
+  const [isResetPreview, setIsResetPreview] = useState(false);
 
   // Form State (keep numeric inputs as raw strings during typing for smooth decimal entry)
   const [incomeId, setIncomeId] = useState('');
@@ -136,33 +159,39 @@ function PaycheckPlanner() {
     [logout, navigate],
   );
 
-  const applySuggestionDefaults = useCallback((suggestion) => {
-    const resolvedPayDate = suggestion.payDate
-      ? String(suggestion.payDate).slice(0, 10)
-      : getLocalTodayDateString();
-    initialPayDateRef.current = resolvedPayDate;
-    skipDateEffectForRef.current = resolvedPayDate;
-    setEditingPlanId('');
-    setLoadedPlanDate('');
-    setIncomeId(suggestion.income?._id || '');
-    setPaycheckAmount(formatInputAmount(suggestion.paycheckAmount ?? 0));
-    setPayDate(resolvedPayDate);
-    setCoverageEnd(suggestion.coverageEnd || '');
-    setFollowingPayDate(suggestion.followingPayDate || '');
-    setPaySchedule(suggestion.paySchedule || 'biweekly');
-    setReservedBills(mapSuggestionBills(suggestion.reservedBills));
-    setCategoryAllocations(
-      Array.isArray(suggestion.categoryAllocations)
-        ? suggestion.categoryAllocations.map((c) => ({
-            name: c.name,
-            amount: formatInputAmount(c.amount ?? 0),
-          }))
-        : [],
-    );
-    setSavingsAllocation(formatInputAmount(suggestion.savingsAllocation ?? 0));
-    setPersonalSpending(formatInputAmount(suggestion.personalSpending ?? 0));
-    setNotes('');
-  }, []);
+  const applySuggestionDefaults = useCallback(
+    (suggestion, { preserveEditingPlanId = false } = {}) => {
+      const resolvedPayDate = suggestion.payDate
+        ? String(suggestion.payDate).slice(0, 10)
+        : getLocalTodayDateString();
+      initialPayDateRef.current = resolvedPayDate;
+      skipDateEffectForRef.current = resolvedPayDate;
+      if (!preserveEditingPlanId) {
+        setEditingPlanId('');
+        setLoadedPlanDate('');
+      }
+      setIsResetPreview(preserveEditingPlanId);
+      setIncomeId(suggestion.income?._id || '');
+      setPaycheckAmount(formatInputAmount(suggestion.paycheckAmount ?? 0));
+      setPayDate(resolvedPayDate);
+      setCoverageEnd(suggestion.coverageEnd || '');
+      setFollowingPayDate(suggestion.followingPayDate || '');
+      setPaySchedule(suggestion.paySchedule || 'biweekly');
+      setReservedBills(mapSuggestionBills(suggestion.reservedBills));
+      setCategoryAllocations(
+        Array.isArray(suggestion.categoryAllocations)
+          ? suggestion.categoryAllocations.map((c) => ({
+              name: c.name,
+              amount: formatInputAmount(c.amount ?? 0),
+            }))
+          : [],
+      );
+      setSavingsAllocation(formatInputAmount(suggestion.savingsAllocation ?? 0));
+      setPersonalSpending(formatInputAmount(suggestion.personalSpending ?? 0));
+      setNotes('');
+    },
+    [],
+  );
 
   const hydrateFromSavedPlan = useCallback((plan, suggestion) => {
     const planDateStr = plan.payDate
@@ -174,6 +203,7 @@ function PaycheckPlanner() {
 
     setEditingPlanId(plan._id || '');
     setLoadedPlanDate(planDateStr);
+    setIsResetPreview(false);
     setIncomeId(plan.incomeId || suggestion?.income?._id || '');
     setPaycheckAmount(formatInputAmount(plan.paycheckAmount ?? 0));
     setPayDate(planDateStr);
@@ -215,6 +245,7 @@ function PaycheckPlanner() {
           const resolvedPayDate = suggestion.payDate
             ? String(suggestion.payDate).slice(0, 10)
             : getLocalTodayDateString();
+          setActualNextPayDate(resolvedPayDate);
 
           const matchedPlan =
             suggestion.existingPlan ||
@@ -404,8 +435,13 @@ function PaycheckPlanner() {
     try {
       const suggestion = await getPaycheckPlanSuggestion(payDate || undefined);
       if (suggestion) {
-        applySuggestionDefaults(suggestion);
-        setSuccessMessage('Reset form to suggested defaults. Click Save to store changes.');
+        const keepEditing = Boolean(editingPlanId);
+        applySuggestionDefaults(suggestion, { preserveEditingPlanId: keepEditing });
+        setSuccessMessage(
+          keepEditing
+            ? 'Preview reset — click "Update Saved Paycheck Plan" below to apply these defaults.'
+            : 'Reset form to suggested defaults. Click Save to store changes.',
+        );
       }
     } catch (err) {
       handleAuthOrError(err, 'Could not load suggested defaults.');
@@ -483,6 +519,7 @@ function PaycheckPlanner() {
         setLoadedPlanDate(savedDateStr);
         initialPayDateRef.current = savedDateStr;
       }
+      setIsResetPreview(false);
 
       setSuccessMessage(
         editingPlanId
@@ -523,6 +560,14 @@ function PaycheckPlanner() {
 
   const isOverAllocated = remainingUnallocatedCents < 0;
   const isPerfect = remainingUnallocatedCents === 0;
+  const excludedBills = useMemo(
+    () => reservedBills.filter((b) => !b.selected),
+    [reservedBills],
+  );
+  const excludedBillsTotal = useMemo(
+    () => fromCents(excludedBills.reduce((sum, b) => sum + toCents(b.amount), 0)),
+    [excludedBills],
+  );
 
   return (
     <section className="dashboard-shell">
@@ -534,8 +579,13 @@ function PaycheckPlanner() {
             Give every dollar a job before it arrives so you know exactly what is safe to spend.
           </p>
           <p className="card-subtitle">
-            Pay schedule: <strong style={{ textTransform: 'capitalize' }}>{paySchedule}</strong> • Next Pay Date:{' '}
+            Pay schedule: <strong style={{ textTransform: 'capitalize' }}>{paySchedule}</strong> • Plan Pay Date:{' '}
             <strong>{formatUtcDate(payDate)}</strong>
+            {actualNextPayDate && actualNextPayDate !== payDate && (
+              <>
+                {' '}• Next Upcoming Payday: <strong>{formatUtcDate(actualNextPayDate)}</strong>
+              </>
+            )}
           </p>
         </div>
 
@@ -554,10 +604,14 @@ function PaycheckPlanner() {
         <div className="plan-paycheck-banner" role="status">
           <div>
             <strong style={{ fontSize: '0.98rem', color: 'var(--text-primary)' }}>
-              ✎ Editing Saved Plan for {formatUtcDate(loadedPlanDate || payDate)}
+              {isResetPreview
+                ? `Preview reset for ${formatUtcDate(loadedPlanDate || payDate)} — click Update Saved Paycheck Plan to apply`
+                : `✎ Editing Saved Plan for ${formatUtcDate(loadedPlanDate || payDate)}`}
             </strong>
             <p className="card-subtitle" style={{ fontSize: '0.85rem', marginTop: '0.15rem' }}>
-              Your saved allocations are loaded below. Adjust any amount or note and click Update to save changes.
+              {isResetPreview
+                ? 'Suggested defaults are loaded as a preview. Your saved plan will not change until you click Update below.'
+                : 'Your saved allocations are loaded below. Adjust any amount or note and click Update to save changes.'}
             </p>
           </div>
           <button
@@ -588,7 +642,9 @@ function PaycheckPlanner() {
             {isOverAllocated
               ? 'Allocations exceed your paycheck amount. Please reduce spending or savings.'
               : isPerfect
-                ? 'Zero-based perfection: $0 unassigned.'
+                ? excludedBills.length > 0
+                  ? '$0 unassigned, but excluded unpaid bills below are not covered by this check.'
+                  : 'Zero-based perfection: $0 unassigned.'
                 : 'Unassigned buffer for unexpected needs or extra personal spending.'}
           </span>
         </div>
@@ -599,6 +655,19 @@ function PaycheckPlanner() {
           </button>
         )}
       </div>
+
+      {/* Warning when unpaid bills due in this period are unchecked */}
+      {excludedBills.length > 0 && (
+        <div className="alert-warning" role="alert">
+          <strong>
+            ⚠️ Note: {excludedBills.length} unpaid {excludedBills.length === 1 ? 'bill' : 'bills'} totaling{' '}
+            {formatCurrency(excludedBillsTotal)} {excludedBills.length === 1 ? 'is' : 'are'} excluded from this
+            paycheck plan.
+          </strong>{' '}
+          Re-check {excludedBills.length === 1 ? 'it' : 'them'} in Step 2 if this paycheck needs to cover{' '}
+          {excludedBills.length === 1 ? 'that obligation' : 'those obligations'}.
+        </div>
+      )}
 
       <div className="planner-layout-grid">
         <form className="form-stack" onSubmit={handleSubmitPlan}>

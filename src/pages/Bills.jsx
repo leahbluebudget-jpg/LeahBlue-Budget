@@ -38,6 +38,7 @@ const INITIAL_FORM = {
   name: '',
   amount: '',
   dueDate: '1',
+  firstDueDate: '',
   frequency: 'monthly',
   category: BILL_CATEGORIES[0],
 };
@@ -54,6 +55,7 @@ function Bills() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [busyBillId, setBusyBillId] = useState('');
   const [billToDelete, setBillToDelete] = useState(null);
+  const [billToUndo, setBillToUndo] = useState(null);
   const [billForEarlyPayment, setBillForEarlyPayment] = useState(null);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -138,6 +140,9 @@ function Bills() {
       dueDate: numericDueDate,
       frequency: form.frequency,
       category: form.category,
+      ...(form.firstDueDate
+        ? { firstDueDate: form.firstDueDate, nextDueDate: form.firstDueDate }
+        : {}),
     };
 
     setIsSubmitting(true);
@@ -162,10 +167,12 @@ function Bills() {
     setError('');
     setSuccessMessage('');
     setEditingId(bill._id);
+    const nextDueIso = bill.nextDueDate || bill.effectiveDueDate || '';
     setForm({
       name: bill.name,
       amount: String(bill.amount),
       dueDate: String(bill.dueDate),
+      firstDueDate: nextDueIso ? String(nextDueIso).slice(0, 10) : '',
       frequency: bill.frequency,
       category: BILL_CATEGORIES.includes(bill.category) ? bill.category : 'Other',
     });
@@ -173,6 +180,7 @@ function Bills() {
   };
 
   const handleTogglePaid = async (bill, forcePaid, options = {}) => {
+    if (busyBillId) return;
     const targetIsPaid = typeof forcePaid === 'boolean' ? forcePaid : !bill.isPaid;
 
     // Require explicit confirmation before logging an early payment on an already-paid-for-cycle recurring bill
@@ -192,6 +200,7 @@ function Bills() {
     try {
       const response = await markBillPaid(bill._id, targetIsPaid, options);
       setBillForEarlyPayment(null);
+      setBillToUndo(null);
       if (response && response.rolledForward && response.nextDueDate) {
         const nextDateFormatted = formatUtcDate(response.nextDueDate);
         setSuccessMessage(
@@ -326,10 +335,42 @@ function Bills() {
                   max="31"
                   step="1"
                   value={form.dueDate}
-                  onChange={(e) => setForm((prev) => ({ ...prev, dueDate: e.target.value }))}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      dueDate: e.target.value,
+                      firstDueDate: '',
+                    }))
+                  }
                   required
                 />
               </div>
+            </div>
+
+            <div className="field-group">
+              <label className="field-label" htmlFor="bill-first-due-date">
+                First / Next Due Date (optional)
+              </label>
+              <input
+                id="bill-first-due-date"
+                className="field-input"
+                type="date"
+                value={form.firstDueDate}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const parsedDay = val ? Number(val.slice(8, 10)) : null;
+                  setForm((prev) => ({
+                    ...prev,
+                    firstDueDate: val,
+                    ...(parsedDay && parsedDay >= 1 && parsedDay <= 31
+                      ? { dueDate: String(parsedDay) }
+                      : {}),
+                  }));
+                }}
+              />
+              <p className="field-help">
+                Leave blank to automatically use the next upcoming occurrence of your due day.
+              </p>
             </div>
 
             <div className="schedule-grid">
@@ -503,7 +544,7 @@ function Bills() {
                           <button
                             type="button"
                             className="btn-undo-subtle"
-                            onClick={() => handleTogglePaid(bill, false)}
+                            onClick={() => setBillToUndo(bill)}
                             disabled={isBusy}
                             title="Undo the last payment and remove linked expense"
                           >
@@ -549,6 +590,21 @@ function Bills() {
         isLoading={Boolean(busyBillId && billToDelete && busyBillId === billToDelete._id)}
         onConfirm={handleConfirmDelete}
         onCancel={() => setBillToDelete(null)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(billToUndo)}
+        title="Undo Last Bill Payment?"
+        message={
+          billToUndo
+            ? `Undo the latest payment for "${billToUndo.name}" (${formatCurrency(billToUndo.amount)})?`
+            : ''
+        }
+        details="This will remove the linked expense record from Recent Transactions and restore the bill's previous due date."
+        confirmLabel="Undo Payment"
+        isLoading={Boolean(busyBillId && billToUndo && busyBillId === billToUndo._id)}
+        onConfirm={() => billToUndo && handleTogglePaid(billToUndo, false)}
+        onCancel={() => setBillToUndo(null)}
       />
 
       <ConfirmModal

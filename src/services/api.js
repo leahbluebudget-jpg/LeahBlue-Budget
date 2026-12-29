@@ -216,12 +216,12 @@ export function deleteGoal(id) {
 }
 
 export const DEFAULT_CATEGORY_BUDGETS = [
-  { category: 'Groceries', targetAmount: 400 },
-  { category: 'Gas', targetAmount: 100 },
-  { category: 'Kids', targetAmount: 150 },
-  { category: 'Household', targetAmount: 150 },
-  { category: 'Dining Out', targetAmount: 100 },
-  { category: 'Other', targetAmount: 50 },
+  { category: 'Groceries', targetAmount: 0 },
+  { category: 'Gas', targetAmount: 0 },
+  { category: 'Kids', targetAmount: 0 },
+  { category: 'Household', targetAmount: 0 },
+  { category: 'Dining Out', targetAmount: 0 },
+  { category: 'Other', targetAmount: 0 },
 ];
 
 export async function getCategoryBudgets(userKey = 'default') {
